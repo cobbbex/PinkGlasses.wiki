@@ -85,6 +85,7 @@ asset route is under a scope.
 | `GET /scopes` | viewer | all companies; `?mine=true` narrows to ones you created |
 | `POST /scopes` | operator | `{name}` |
 | `GET /scopes/{scopeID}/footprint` | viewer | what the company owns, as counts: target groups, targets, names, hosts, services, runs, findings, screenshots, schedules, alert channels — and `active_runs` / `live_fleets`, which block a delete |
+| `GET /scopes/{scopeID}/report` | viewer | `?days=30` (1–365): a printable HTML report of the company: what it exposes now, what changed over the period, findings still present, names and hosts. No scripts and no external requests, so it saves and prints to PDF |
 | `GET /scopes/{scopeID}/access` | viewer | `{visibility, owner, owner_id, members: [{user_id, username, role, added_by, created_at}], can_manage}` |
 | `POST /scopes/{scopeID}/members` | operator | `{username}` — share the company with that account; the owner only (an administrator once the owner's account is gone). Answers with the access record |
 | `DELETE /scopes/{scopeID}/members/{userID}` | operator | stop sharing with that account; the owner, or the member themselves |
@@ -195,8 +196,8 @@ the field has a value (`product:*` is every port whose product is known); a bare
 | `GET /scopes/{scopeID}/findings` | viewer | with per-run `history`, `presence` (active/gone), `gone_since`, `evidence` (a discovered path's `path`, `host` and `status`; a nuclei match's URL), and where it is: `ip`, `ip_id` (its host page) and `port` |
 | `PATCH /findings/{findingID}` | operator | `{status}`: `open`, `acknowledged`, `resolved`, `accepted_risk` |
 | `GET /scopes/{scopeID}/notifications` | viewer | `{channels, events}` — the second lists the event kinds a channel may subscribe to |
-| `POST /scopes/{scopeID}/notifications` | operator | `{name, kind: slack\|webhook, url, events, min_severity}` |
-| `PATCH /notifications/{channelID}` | operator | `{enabled}` |
+| `POST /scopes/{scopeID}/notifications` | operator | `{name, kind: slack\|webhook, url, events, min_severity}`; `cadence` (`per_run`, the default, or `daily`) and `digest_hour` (0–23 UTC) decide how often it hears from us |
+| `PATCH /notifications/{channelID}` | operator | `{enabled}` — `{enabled}`, `{cadence}` and `{digest_hour}`, any of them; answers with the channel |
 | `DELETE /notifications/{channelID}` | operator | |
 | `POST /notifications/{channelID}/test` | operator | sends a test digest → `{sent, error?}` |
 | `GET /scopes/{scopeID}/notifications/deliveries` | viewer | every delivery attempt, with status and error |
@@ -222,6 +223,7 @@ Event kinds: `new_finding`, `finding_gone`, `finding_returned`, `new_port`,
 | `GET /workers` | viewer | every worker: status, egress, load, tools, `run_scoped` for a run's own containers |
 | `GET /fleets` | viewer | runs' own fleets — the VPN gateway (tunnel state, exit address, VPN config) and the workers beside it, with the run and company — every fleet up or being built plus those ended in the last day |
 | `GET /pools` | viewer | pools a run may choose as its remote exit, with `active_workers` — remote workers only; the standing local workers run passive stages and are never an exit |
+| `PATCH /pools/{poolID}` | admin | `{takes_discovery}` — whether this pool runs the stages that never touch a target (passive discovery, DNS), moving that work off the control-plane host. A run's own pool cannot be changed |
 | `POST /workers/enrollment-tokens` | admin | `{kind: vps, name, pool_id, ttl_mins, max_uses}` → `{token, install_command, expires_in}`. `kind: local` is refused: the standing worker enrols itself and a run's fleet is built by the scheduler |
 | `POST /workers/{workerID}/{action}` | admin | `approve`, `drain`, `resume`, `quarantine` |
 | `DELETE /workers/{workerID}` | admin | a local worker's container is removed first |
