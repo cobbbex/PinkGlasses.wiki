@@ -141,6 +141,19 @@ The run still completes, and the target it covered is marked **incomplete** —
 which is the honest answer to "did this scan see everything?". It is not
 retried: the same ports at the same settings take the same time.
 
+## What is left out, and why
+
+**CDN and scrubbing-service addresses.** Identified from the ASN that address
+enrichment already looks up — by number for the big networks and by the operator
+name the registries return (`CLOUDFLARENET - Cloudflare, Inc., US`) — and marked
+`is_shared`, which the scope guard refuses. They stay in the inventory with the
+provider recorded in `cloud`, so you can see the client is behind Cloudflare;
+they are simply not probed. `skip_cdn_addresses=false` scans them anyway.
+
+Not treated as a CDN: AWS, Google Cloud, Azure, Hetzner, DigitalOcean. A host in
+a cloud is usually the client's own machine, and refusing those would refuse most
+of the modern internet.
+
 ## Settings
 
 All per-run, in the scan settings panel. Values are validated against a
@@ -153,18 +166,26 @@ whitelist before they ever reach a command line.
 | `nmap_timing` | `T4` | `T0`–`T5` | timing template |
 | `nmap_version_intensity` | `7` | 0–9 | 9 tries every probe, 0 only the likeliest |
 | `nmap_max_retries` | `3` | 0–10 | probe retransmissions |
-| `naabu_rate` | `20` | 1–1000 | packets per second for the sweep |
-| `naabu_concurrency` | `4` | 1–64 | how many ports wait for an answer at once — the setting that decides how long a wide sweep takes |
+| `skip_cdn_addresses` | `true` | bool | leave out Cloudflare/Akamai/Fastly-style addresses — see above |
+| `naabu_rate` | `20` | 1–20000 | packets per second for the sweep. A full sweep needs thousands; `top-100` does not |
+| `naabu_concurrency` | `4` | 1–1000 | probes in flight at once — naabu calls these its internal worker threads, and this, not the packet rate, is what decides how long a wide sweep takes |
 | `naabu_timeout_ms` | `1000` | 100–10000 | how long to wait for a port to answer |
 | `naabu_retries` | `1` | — | sweep retries |
 
 ## Three things worth knowing
 
-**The scan type is implicit.** There is no `-sS` or `-sT` in the arguments, so
-nmap decides for itself. The bundled worker runs as root with `NET_RAW`, so you
-get a **SYN scan**. Remove that capability and the same flags silently become a
-connect scan, with a different footprint and different results on filtered
-ports.
+**The scan type is explicit for naabu and implicit for nmap.** naabu is told
+`-s s` when the worker has `NET_RAW` and `-s c` when it does not, because
+naabu's own default is a **connect** scan: leaving the flag out meant the
+capability was detected, the container was given `NET_RAW`, and the sweep
+completed a three-way handshake on every port anyway. Measured on one address
+over 10000 ports at rate 1000 and 64 threads: **11 seconds** with `-s s` against
+**1248 seconds** without it, both finding the same four open ports — 113 times
+the work for the same answer. Over all 65535 ports and eight addresses that is
+nine minutes against eighteen hours. nmap has no such flag here and decides
+for itself — as root with `NET_RAW` it runs a SYN scan, and without that
+capability the same arguments silently become a connect scan, with a different
+footprint and different results on filtered ports.
 
 **The defaults are loud.** `--min-rate 10000` is a floor, not a cap, and with
 `-Pn` every one of the 100 ports is probed on every address whether or not
